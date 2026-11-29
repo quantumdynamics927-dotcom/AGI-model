@@ -76,6 +76,8 @@ jobs:
         run: |
           echo "PYTHONPATH=$(pwd)/TMT_Quantum_Vault-:$(pwd):$(pwd)/TMT-OS:$(pwd)/tmt-os-labs:$(pwd)/integrations:$(pwd)/agi_scripts:$(pwd)/agi_app:$(pwd)/agi_model:$(pwd)/quantum_observer" >> $GITHUB_ENV
           echo "AGI_MODEL_VAULT_REPO=$(pwd)/TMT_Quantum_Vault-" >> $GITHUB_ENV
+      - name: Run Metatron adapter contract with sibling Vault
+        run: pytest tests/contract/test_metatron_adapter.py -q
       - name: Run AGI deterministic contract
         run: python -m agi_model.validate_run vae-smoke
       - name: Run Vault AGI validation smoke
