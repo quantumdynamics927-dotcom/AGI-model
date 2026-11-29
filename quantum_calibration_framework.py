@@ -6,6 +6,7 @@ Addresses systematic model offset and establishes calibration layer
 
 import json
 import base64
+import os
 import zlib
 import numpy as np
 from datetime import datetime
@@ -427,7 +428,12 @@ def main():
         ('d7854oik86tc739us8sg', 'DCTN1', 0.655),  # Corrected from OXT
     ]
     
-    desktop_dir = Path('C:/Users/matej_jiqn63h/Desktop')
+    results_dir = Path(
+        os.environ.get(
+            "QUANTUM_RESULTS_DIR",
+            Path(__file__).resolve().parent / "raw_hardware",
+        )
+    )
     
     # Phase 1: Initial analysis without calibration
     print("\nPhase 1: Initial analysis (no calibration)...")
@@ -435,8 +441,8 @@ def main():
     
     initial_results = []
     for job_id, expected_gene, predicted_phi in job_configs:
-        result_path = desktop_dir / f'job-{job_id}-result.json'
-        info_path = desktop_dir / f'job-{job_id}-info.json'
+        result_path = results_dir / f'job-{job_id}-result.json'
+        info_path = results_dir / f'job-{job_id}-info.json'
         
         if result_path.exists():
             result = analyze_job_with_calibration(
@@ -456,8 +462,8 @@ def main():
     print("\nPhase 3: Re-analyzing with calibration...")
     calibrated_results = []
     for job_id, expected_gene, predicted_phi in job_configs:
-        result_path = desktop_dir / f'job-{job_id}-result.json'
-        info_path = desktop_dir / f'job-{job_id}-info.json'
+        result_path = results_dir / f'job-{job_id}-result.json'
+        info_path = results_dir / f'job-{job_id}-info.json'
         
         if result_path.exists():
             result = analyze_job_with_calibration(
