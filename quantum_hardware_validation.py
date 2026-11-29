@@ -7,6 +7,7 @@ and generates audit-grade validation reports.
 
 import json
 import base64
+import os
 import zlib
 import numpy as np
 from datetime import datetime
@@ -27,7 +28,15 @@ PROMOTER_GENES = {
     'd7854oik86tc739us8sg': 'DCTN1',    # Neural development
 }
 
-def extract_gene_from_info(job_id, info_dir='C:/Users/matej_jiqn63h/Desktop'):
+DEFAULT_RESULTS_DIR = Path(
+    os.environ.get(
+        "QUANTUM_RESULTS_DIR",
+        Path(__file__).resolve().parent / "raw_hardware",
+    )
+)
+
+
+def extract_gene_from_info(job_id, info_dir=DEFAULT_RESULTS_DIR):
     """Extract gene information from the info file"""
     info_path = Path(info_dir) / f'job-{job_id}-info.json'
     if info_path.exists():
@@ -317,12 +326,15 @@ def generate_validation_report(all_results):
 
 def main():
     """Main validation workflow"""
+    job_ids = [
+        'd7854nak86tc739us8o0',
+        'd7854nik86tc739us8p0',
+        'd7854nrc6das739hfjc0',
+        'd7854oak86tc739us8rg',
+        'd7854oik86tc739us8sg',
+    ]
     result_files = [
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nak86tc739us8o0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nik86tc739us8p0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nrc6das739hfjc0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854oak86tc739us8rg-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854oik86tc739us8sg-result.json'
+        DEFAULT_RESULTS_DIR / f'job-{job_id}-result.json' for job_id in job_ids
     ]
     
     print("=" * 80)

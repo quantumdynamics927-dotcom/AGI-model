@@ -9,6 +9,7 @@ import base64
 import numpy as np
 from datetime import datetime
 import os
+from pathlib import Path
 
 def decode_bitarray(bitarray_data):
     """Decode a BitArray from the JSON serialization format"""
@@ -91,12 +92,21 @@ def analyze_result_file(filepath):
 
 def main():
     """Main analysis function"""
+    results_dir = Path(
+        os.environ.get(
+            "QUANTUM_RESULTS_DIR",
+            Path(__file__).resolve().parent / "raw_hardware",
+        )
+    )
+    job_ids = [
+        'd7854nak86tc739us8o0',
+        'd7854nik86tc739us8p0',
+        'd7854nrc6das739hfjc0',
+        'd7854oak86tc739us8rg',
+        'd7854oik86tc739us8sg',
+    ]
     result_files = [
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nak86tc739us8o0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nik86tc739us8p0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854nrc6das739hfjc0-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854oak86tc739us8rg-result.json',
-        'C:/Users/matej_jiqn63h/Desktop/job-d7854oik86tc739us8sg-result.json'
+        results_dir / f'job-{job_id}-result.json' for job_id in job_ids
     ]
     
     print("="*60)
