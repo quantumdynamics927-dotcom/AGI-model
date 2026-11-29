@@ -58,6 +58,143 @@ def test_router_raises_when_vault_is_unavailable(monkeypatch) -> None:
         metatron_adapter.AGIMetatronRouter()
 
 
+class _FakeRoute:
+    def __init__(self, allowed, direct, path, budget, reason):
+        self.allowed = allowed
+        self.direct = direct
+        self.path = path
+        self.context_budget_ratio = budget
+        self.reason = reason
+
+
+class _FakeOrchestrator:
+    """Minimal stand-in for the Vault orchestrator used only in unit tests."""
+
+    def __init__(self, topology_mode):
+        self.topology_mode = topology_mode
+
+    @classmethod
+    def from_profiles(
+        cls,
+        profiles,
+        node_mapping=None,
+        execution_mode=None,
+        topology_mode=None,
+    ):
+        assert len(profiles) == 5
+        return cls(topology_mode or "metatron13")
+
+    def handoff_route(self, source, target):
+        if self.topology_mode == "flat_mesh":
+            return _FakeRoute(True, True, [source, target], 1.0, "flat-mesh")
+        if (source, target) == ("QAGI_Validator", "TIG_Auditor"):
+            return _FakeRoute(
+                True,
+                False,
+                ["QAGI_Validator", "QNN_Agent", "TIG_Auditor"],
+                0.434533,
+                "weak-coupling-rerouted",
+            )
+        if (source, target) == ("Phi_Agent", "TIG_Auditor"):
+            return _FakeRoute(
+                True,
+                False,
+                ["Phi_Agent", "Ghost_Agent", "TIG_Auditor"],
+                0.2,
+                "weak-coupling-rerouted",
+            )
+        if source not in metatron_adapter.AGI_AGENT_DIRECTORIES or target not in (
+            metatron_adapter.AGI_AGENT_DIRECTORIES
+        ):
+            return _FakeRoute(False, False, [source, target], 0.0, "unknown-agent")
+        budget = 0.434533 if (source, target) == ("QNN_Agent", "QAGI_Validator") else 1.0
+        return _FakeRoute(True, True, [source, target], budget, "strong-coupling")
+
+
+class _FakeAgentRole:
+    SYNTHESIZER = "synthesizer"
+    WORKFLOW = "workflow"
+    DATA = "data"
+    FRACTAL = "fractal"
+    MIRROR = "mirror"
+
+
+class _FakeAgentProfile:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class _FakeExecutionMode:
+    SIMULATION = "simulation"
+
+
+@pytest.fixture
+def stub_router(monkeypatch):
+    monkeypatch.setattr(metatron_adapter, "is_metatron_available", lambda: True)
+    monkeypatch.setattr(
+        metatron_adapter,
+        "_load_profile_factory",
+        lambda: (_FakeAgentProfile, _FakeAgentRole),
+    )
+    monkeypatch.setattr(
+        metatron_adapter,
+        "_load_orchestrator",
+        lambda: (_FakeOrchestrator, _FakeExecutionMode),
+    )
+    return metatron_adapter.AGIMetatronRouter()
+
+
+def test_vault_free_direct_and_rerouted_handoffs(stub_router) -> None:
+    direct = stub_router.route_handoff("DNA_Agent", "Phi_Agent")
+    rerouted = stub_router.route_handoff("QAGI_Validator", "TIG_Auditor")
+
+    assert direct["allowed"] is True
+    assert direct["direct"] is True
+    assert direct["path"] == ["DNA_Agent", "Phi_Agent"]
+    assert rerouted["allowed"] is True
+    assert rerouted["direct"] is False
+    assert rerouted["path"] == ["QAGI_Validator", "QNN_Agent", "TIG_Auditor"]
+    assert rerouted["context_budget_ratio"] == pytest.approx(0.434533)
+
+
+def test_vault_free_unknown_and_ghost_handoffs(stub_router) -> None:
+    unknown = stub_router.route_handoff("DNA_Agent", "Unknown_Agent")
+
+    assert unknown["allowed"] is False
+    assert unknown["reason"] == "unknown-agent"
+
+    with pytest.raises(RuntimeError, match="Ghost_Agent"):
+        stub_router.route_handoff("Phi_Agent", "TIG_Auditor")
+
+
+def test_vault_free_plan_pipeline_default_and_custom(stub_router) -> None:
+    default = stub_router.plan_pipeline()
+    custom = stub_router.plan_pipeline(["DNA_Agent", "Phi_Agent", "QNN_Agent"])
+
+    assert default["all_allowed"] is True
+    assert default["total_hops"] == 5
+    assert default["rerouted_steps"] == 1
+    assert default["avg_context_budget"] == pytest.approx(0.7172665)
+    assert custom["total_hops"] == 2
+    assert custom["rerouted_steps"] == 0
+    assert custom["avg_context_budget"] == pytest.approx(1.0)
+
+
+def test_vault_free_compare_topologies(stub_router) -> None:
+    comparison = stub_router.compare_topologies()
+
+    assert comparison["metatron13"]["avg_context_budget"] == pytest.approx(0.7172665)
+    assert comparison["flat_mesh"]["avg_context_budget"] == pytest.approx(1.0)
+    assert comparison["budget_reduction_pct"] == pytest.approx(28.27335)
+
+
+def test_lazy_package_access_raises_for_unknown_attribute() -> None:
+    import packages.agi_model_integrations as package
+
+    with pytest.raises(AttributeError, match="does_not_exist"):
+        getattr(package, "does_not_exist")
+
+
 @pytest.mark.skipif(not VAULT_AVAILABLE, reason="tmt_quantum_vault is not available")
 def test_direct_center_to_inner_handoff() -> None:
     router = metatron_adapter.AGIMetatronRouter()

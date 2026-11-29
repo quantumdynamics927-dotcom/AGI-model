@@ -100,13 +100,30 @@ def _require_metatron() -> None:
         )
 
 
+def _load_orchestrator() -> tuple[Any, Any]:
+    """Load the Vault orchestrator lazily for production and test injection."""
+    from tmt_quantum_vault.orchestration.orchestrator import (
+        AgentOrchestrator,
+        ExecutionMode,
+    )
+
+    return AgentOrchestrator, ExecutionMode
+
+
+def _load_profile_factory() -> tuple[Any, Any]:
+    """Load AgentProfile and AgentRole lazily for production and test injection."""
+    from tmt_quantum_vault.orchestration.models import AgentRole
+    from tmt_quantum_vault.orchestration.orchestrator import AgentProfile
+
+    return AgentProfile, AgentRole
+
+
 def _build_profiles() -> list[Any]:
     """Build fresh AgentProfile objects for one orchestrator.
 
     Imports are local by design: importing this module must not load Vault.
     """
-    from tmt_quantum_vault.orchestration.models import AgentRole
-    from tmt_quantum_vault.orchestration.orchestrator import AgentProfile
+    AgentProfile, AgentRole = _load_profile_factory()
 
     roles = {
         "DNA_Agent": AgentRole.SYNTHESIZER,
@@ -157,10 +174,7 @@ class AGIMetatronRouter:
 
     def __init__(self, topology_mode: str = DEFAULT_TOPOLOGY_MODE):
         _require_metatron()
-        from tmt_quantum_vault.orchestration.orchestrator import (
-            AgentOrchestrator,
-            ExecutionMode,
-        )
+        AgentOrchestrator, ExecutionMode = _load_orchestrator()
 
         self.topology_mode = topology_mode
         self.node_mapping = dict(NODE_MAPPING)
