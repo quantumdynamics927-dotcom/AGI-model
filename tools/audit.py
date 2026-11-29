@@ -732,15 +732,17 @@ def check_A003_measurement_provenance(ctx: AuditContext) -> list[Finding]:
 
 
 def check_A004_vault_integration_is_opt_in(ctx: AuditContext) -> list[Finding]:
-    """Ensure the Vault adapter does not import Vault at module load."""
-    path = (
-        ctx.repo_root
-        / "packages"
-        / "agi_model_integrations"
-        / "tmt_vault_integration.py"
-    )
-    if not path.is_file():
+    """Ensure optional Vault modules do not import Vault at module load."""
+    package = ctx.repo_root / "packages" / "agi_model_integrations"
+    if not package.is_dir():
         return []
+    findings: list[Finding] = []
+    for path in sorted(package.glob("*.py")):
+        findings.extend(_check_a004_module(path, ctx))
+    return findings
+
+
+def _check_a004_module(path: Path, ctx: AuditContext) -> list[Finding]:
     text = _read_text(path)
     try:
         tree = ast.parse(text)

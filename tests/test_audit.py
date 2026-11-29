@@ -215,6 +215,20 @@ def test_a004_flags_top_level_vault_import(tmp_path) -> None:
     assert a004[0].severity == "CRITICAL"
 
 
+def test_a004_flags_top_level_vault_import_in_metatron_adapter(tmp_path) -> None:
+    root = _clean_repo(tmp_path)
+    _write(
+        root / "packages" / "agi_model_integrations" / "metatron_adapter.py",
+        "from tmt_quantum_vault.orchestration import AgentOrchestrator\n",
+    )
+
+    ctx, findings = _run(root)
+
+    a004 = [f for f in findings if f.id == "A004"]
+    assert len(a004) == 1
+    assert a004[0].path == "packages/agi_model_integrations/metatron_adapter.py"
+
+
 def test_a005_flags_or_based_classifier_and_missing_field(tmp_path) -> None:
     root = _clean_repo(tmp_path)
     _write(
