@@ -105,6 +105,9 @@ htmlcov/
 nosetests.xml
 .coverage
 
+# Deterministic audit reports
+audit_reports/
+
 # Machine Learning
 *.pkl
 *.pickle

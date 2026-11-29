@@ -1,0 +1,48 @@
+name: Audit
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-audit:
+    name: deterministic audit and integrity tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install audit test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest networkx
+
+      - name: Run deterministic audit
+        run: python tools/audit.py --output-dir audit_reports
+
+      - name: Run audit and topology tests
+        if: always()
+        run: pytest tests/test_audit.py tests/test_topology_integrity.py -q
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deterministic-audit
+          path: audit_reports/
+          if-no-files-found: warn
+          retention-days: 30
