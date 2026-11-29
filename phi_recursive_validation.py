@@ -91,17 +91,28 @@ DEFAULT_BENCHMARK_MODEL = "glm-5:cloud"
 MEASUREMENT_CLASSES = {
     "measurement_clean": {
         "description": "Research-grade single-provider measurement",
-        "requirements": ["provider_purity == 1.0", "no_fallback == True", "require_single_backend == True"],
+        "requirements": [
+            "provider_purity == 1.0",
+            "no_fallback == True",
+            "require_single_backend == True",
+            "no fallback provider sources",
+        ],
         "use_case": "Scientific publication, hypothesis testing"
     },
     "measurement_mixed": {
         "description": "Measurement with provider path contamination",
-        "requirements": ["provider_purity < 1.0"],
+        "requirements": [
+            "provider_purity != 1.0 or fallback provider sources present",
+        ],
         "use_case": "Exploratory analysis, not for publication"
     },
     "production_resilient": {
         "description": "Operational run with fallback tolerance",
-        "requirements": ["no_fallback == False", "require_single_backend == False"],
+        "requirements": [
+            "provider_purity == 1.0",
+            "no fallback provider sources",
+            "no_fallback == False or require_single_backend == False",
+        ],
         "use_case": "Production deployment, robustness testing"
     }
 }
@@ -243,6 +254,7 @@ class GenerationRecord:
     # Backend tracking (critical for clean analysis)
     actual_backend: str = "unknown"  # "ollama_local", "ollama_cloud", "fallback", "shuffled", "random"
     backend_success: bool = True  # True if intended backend was used
+    is_fallback: bool = False  # True when the recorded text came from fallback templates
     host: str = "localhost:11434"  # API endpoint used
     auth_mode: str = "none"  # "none", "bearer", "session"
     
@@ -434,27 +446,42 @@ NULL_BASELINE_GENERATORS = {
 # Measurement Classification
 # ─────────────────────────────────────────────────────────────────────────────
 
-def classify_measurement(config: "PhiValidationConfig", provider_purity: float) -> str:
+def classify_measurement(
+    config: "PhiValidationConfig",
+    provider_purity: float,
+    provider_sources: Optional[Dict[str, int]] = None,
+) -> str:
     """
     Classify measurement run for proper attribution.
-    
+
     Returns one of:
     - measurement_clean: Research-grade single-provider measurement
     - measurement_mixed: Measurement with provider path contamination
     - production_resilient: Operational run with fallback tolerance
-    
+
     Classification criteria:
-    - measurement_clean: provider_purity == 1.0 AND (no_fallback OR require_single_backend)
-    - measurement_mixed: provider_purity < 1.0
-    - production_resilient: everything else (default operational mode)
+    - measurement_clean: provider_purity == 1.0 AND no_fallback AND
+      require_single_backend AND no ``fallback``/``fallback_local`` source.
+    - measurement_mixed: provider_purity != 1.0 OR any fallback source.
+    - production_resilient: everything else (default operational mode).
+
+    A run whose source counts are 100% fallback is *not* clean even though
+    ``provider_purity`` is 1.0: purity measures concentration, not provider
+    identity. The optional ``provider_sources`` argument is the authoritative
+    check for that case.
     """
-    if provider_purity < 1.0:
+    sources = provider_sources or {}
+    fallback_sources = {
+        str(name): int(count)
+        for name, count in sources.items()
+        if str(name) in ("fallback", "fallback_local") and int(count) > 0
+    }
+
+    if provider_purity != 1.0 or fallback_sources:
         return "measurement_mixed"
-    elif config.no_fallback or config.require_single_backend:
-        # Single provider with explicit measurement flags = clean
+    if config.no_fallback and config.require_single_backend:
         return "measurement_clean"
-    else:
-        return "production_resilient"
+    return "production_resilient"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -890,7 +917,11 @@ class PhiRecursiveValidation:
             generated_text = self._generate_fallback_response(prompt, prompt_family)
             actual_backend = "fallback"
             host = "internal"
-        
+
+        # Persist provenance for every degraded path, including an intended
+        # ollama backend that failed and silently fell through to templates.
+        is_fallback = actual_backend in ("fallback", "fallback_local")
+
         inference_time = (time.time() - start_time) * 1000
         
         # Calculate metrics
@@ -917,6 +948,7 @@ class PhiRecursiveValidation:
             metrics=metrics,
             actual_backend=actual_backend,
             backend_success=backend_success,
+            is_fallback=is_fallback,
             host=host,
             auth_mode=auth_mode,
             is_null_baseline=is_null_baseline,
@@ -1474,8 +1506,11 @@ def run_high_value_validation(model_id: str = "ollama_local",
     provider_summary = dict(backend_sources)
     provider_purity = max(backend_sources.values()) / sum(backend_sources.values()) if backend_sources else 0.0
     
-    # Classify measurement
-    measurement_class = classify_measurement(config, provider_purity)
+    # Classify measurement (provider sources catch 100%-fallback runs where
+    # purity is 1.0 but the only "provider" is the local template fallback).
+    measurement_class = classify_measurement(
+        config, provider_purity, provider_summary
+    )
     
     # Save
     output = {
